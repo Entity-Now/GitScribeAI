@@ -10,6 +10,8 @@
     <AssemblyName>GitScribeAI</AssemblyName>
     <Product>GitScribeAI</Product>
     <Description>AI-powered Git Release Notes generator (Avalonia + .NET 10)</Description>
+    <!-- 不默认启用 ReadyToRun：交叉编译不同 RID 时可能失败 -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

@@ -42,6 +42,44 @@ dotnet build
 dotnet run --project src/GitScribeAI.Desktop
 ```
 
+### 本地自包含发布（示例）
+
+```bash
+# macOS Apple Silicon
+dotnet publish src/GitScribeAI.Desktop/GitScribeAI.Desktop.csproj \
+  -c Release -r osx-arm64 --self-contained true -o ./publish/osx-arm64
+
+# Windows x64
+dotnet publish src/GitScribeAI.Desktop/GitScribeAI.Desktop.csproj \
+  -c Release -r win-x64 --self-contained true -o ./publish/win-x64
+```
+
+## GitHub Release 自动打包
+
+仓库已配置 Actions 工作流：`.github/workflows/release.yml`。
+
+**仅当推送符合 `v*.*.*` 的 tag 时触发**（例如 `v1.0.0`、`v1.2.3`）。
+
+```bash
+git add .
+git commit -m "chore: prepare release"
+git tag v1.0.0
+git push origin main
+git push origin v1.0.0
+```
+
+成功后将在 **GitHub → Releases** 生成：
+
+| 资源 | 说明 |
+|------|------|
+| `GitScribeAI-v1.0.0-win-x64.zip` | Windows x64 |
+| `GitScribeAI-v1.0.0-win-arm64.zip` | Windows ARM64 |
+| `GitScribeAI-v1.0.0-osx-arm64.tar.gz` | macOS Apple Silicon |
+| `GitScribeAI-v1.0.0-osx-x64.tar.gz` | macOS Intel |
+
+产物为 **self-contained**（无需目标机器安装 .NET）。  
+权限：workflow 使用内置 `GITHUB_TOKEN` 写 Release，需仓库已启用 Actions。
+
 ## 使用说明
 
 1. **浏览**选择本地 Git 仓库，点 **刷新** 加载 Commit 列表与历史 Tag。
@@ -78,6 +116,47 @@ JSON 结构概要：
 - **进程安全**：Git 调用使用 `ProcessStartInfo.ArgumentList`，禁止 shell 拼接。
 - **Token 防护**：超长 Diff 变更行采样 + 字符硬截断。
 - **弹性网关**：`IChatCompletionService` 抽象，换厂商无需改 UI。
+
+### 本地自包含发布（示例）
+ 
+```bash
+# macOS Apple Silicon
+dotnet publish src/GitScribeAI.Desktop/GitScribeAI.Desktop.csproj \
+  -c Release -r osx-arm64 --self-contained true -o ./publish/osx-arm64
+ 
+# Windows x64
+dotnet publish src/GitScribeAI.Desktop/GitScribeAI.Desktop.csproj \
+  -c Release -r win-x64 --self-contained true -o ./publish/win-x64
+```
+ 
+## GitHub Release 自动打包
+ 
+仓库已配置 Actions 工作流：`.github/workflows/release.yml`。
+ 
+**仅当推送符合 `v*.*.*` 的 tag 时触发**（例如 `v1.0.0`、`v1.2.3`）。
+ 
+```bash
+git add .
+git commit -m "chore: prepare release"
+git tag v1.0.0
+git push origin main
+git push origin v1.0.0
+
+## 发布产物
+
+构建产物（self-contained）
+
+┌────────────────────────────────────┬─────────────────────┐
+│ 包名                               │ 平台                │
+├────────────────────────────────────┼─────────────────────┤
+│ GitScribeAI-<tag>-win-x64.zip      │ Windows x64         │
+├────────────────────────────────────┼─────────────────────┤
+│ GitScribeAI-<tag>-win-arm64.zip    │ Windows ARM64       │
+├────────────────────────────────────┼─────────────────────┤
+│ GitScribeAI-<tag>-osx-arm64.tar.gz │ macOS Apple Silicon │
+├────────────────────────────────────┼─────────────────────┤
+│ GitScribeAI-<tag>-osx-x64.tar.gz   │ macOS Intel         │
+└────────────────────────────────────┴─────────────────────┘
 
 ## 许可证
 

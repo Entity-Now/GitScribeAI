@@ -1,0 +1,260 @@
+# GitScribeAI — 推送语义化版本 tag 后自动构建 Windows / macOS 并发布到 GitHub Release
+# 触发示例：git tag v1.0.0 && git push origin v1.0.0
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_VERSION: "10.0.x"
+  PROJECT: src/GitScribeAI.Desktop/GitScribeAI.Desktop.csproj
+  CONFIGURATION: Release
+
+jobs:
+  build:
+    name: Build (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            asset_suffix: win-x64
+            kind: zip
+          - os: windows-latest
+            rid: win-arm64
+            asset_suffix: win-arm64
+            kind: zip
+          - os: macos-latest
+            rid: osx-arm64
+            asset_suffix: osx-arm64
+            kind: tar
+          - os: macos-latest
+            rid: osx-x64
+            asset_suffix: osx-x64
+            kind: tar
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ matrix.rid }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-${{ matrix.rid }}-
+            nuget-${{ runner.os }}-
+
+      - name: Compute version from tag
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          # v1.2.3-beta.1 -> 1.2.3-beta.1
+          VERSION="${TAG#v}"
+          # 程序集版本：取前三段数字，缺省补 0
+          if [[ "${VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            ASM="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.0"
+          else
+            echo "Tag ${TAG} is not a valid semver like v1.0.0" >&2
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "assembly=${ASM}" >> "$GITHUB_OUTPUT"
+          echo "Using version=${VERSION} assembly=${ASM}"
+
+      - name: Publish self-contained
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="publish/${{ matrix.rid }}"
+          mkdir -p "$OUT"
+          # 目录发布（非 single-file）：Avalonia / Skia 原生库更稳妥
+          dotnet publish "${{ env.PROJECT }}" \
+            -c "${{ env.CONFIGURATION }}" \
+            -r "${{ matrix.rid }}" \
+            --self-contained true \
+            -p:PublishSingleFile=false \
+            -p:DebugType=None \
+            -p:DebugSymbols=false \
+            -p:Version="${{ steps.ver.outputs.version }}" \
+            -p:AssemblyVersion="${{ steps.ver.outputs.assembly }}" \
+            -p:FileVersion="${{ steps.ver.outputs.assembly }}" \
+            -p:InformationalVersion="${{ steps.ver.outputs.tag }}" \
+            -o "$OUT"
+          echo "---- publish output (${{ matrix.rid }}) ----"
+          ls -la "$OUT" | head -50
+
+      - name: Smoke check binary exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.rid }}" == win-* ]]; then
+            BIN="publish/${{ matrix.rid }}/GitScribeAI.exe"
+          else
+            BIN="publish/${{ matrix.rid }}/GitScribeAI"
+            chmod +x "$BIN"
+          fi
+          test -f "$BIN"
+          ls -lh "$BIN"
+          file "$BIN" || true
+
+      - name: Create archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
+          RID="${{ matrix.rid }}"
+          SRC="publish/${RID}"
+          DIST="dist"
+          mkdir -p "$DIST"
+          NAME="GitScribeAI-${TAG}-${{ matrix.asset_suffix }}"
+
+          find "$SRC" -name '*.pdb' -delete 2>/dev/null || true
+
+          if [[ "${{ matrix.kind }}" == "zip" ]]; then
+            # Windows / macOS / Linux runner 上的 tar 均支持 zip 归档
+            tar -a -cf "${DIST}/${NAME}.zip" -C "$SRC" .
+            echo "Created ${DIST}/${NAME}.zip"
+          else
+            tar -czf "${DIST}/${NAME}.tar.gz" -C "$SRC" .
+            echo "Created ${DIST}/${NAME}.tar.gz"
+          fi
+          ls -lh "${DIST}/"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: package-*
+          merge-multiple: true
+
+      - name: Verify assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Downloaded assets:"
+          find artifacts -type f | sort
+          count=$(find artifacts -type f | wc -l | tr -d ' ')
+          echo "count=${count}"
+          if [[ "${count}" -lt 1 ]]; then
+            echo "No release assets found" >&2
+            exit 1
+          fi
+          # 期望 4 个平台包
+          for f in \
+            "GitScribeAI-${GITHUB_REF_NAME}-win-x64.zip" \
+            "GitScribeAI-${GITHUB_REF_NAME}-win-arm64.zip" \
+            "GitScribeAI-${GITHUB_REF_NAME}-osx-arm64.tar.gz" \
+            "GitScribeAI-${GITHUB_REF_NAME}-osx-x64.tar.gz"
+          do
+            if [[ ! -f "artifacts/${f}" ]]; then
+              echo "Missing expected asset: ${f}" >&2
+              find artifacts -type f
+              exit 1
+            fi
+          done
+          echo "All expected assets present."
+
+      - name: Write release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          {
+            echo "## GitScribeAI ${TAG}"
+            echo ""
+            echo "Self-contained desktop builds (no separate .NET runtime install required)."
+            echo ""
+            echo "### Downloads"
+            echo ""
+            echo "| Platform | Arch | Package |"
+            echo "|----------|------|---------|"
+            echo "| Windows | x64 | [\`GitScribeAI-${TAG}-win-x64.zip\`](../../releases/download/${TAG}/GitScribeAI-${TAG}-win-x64.zip) |"
+            echo "| Windows | ARM64 | [\`GitScribeAI-${TAG}-win-arm64.zip\`](../../releases/download/${TAG}/GitScribeAI-${TAG}-win-arm64.zip) |"
+            echo "| macOS | Apple Silicon (arm64) | [\`GitScribeAI-${TAG}-osx-arm64.tar.gz\`](../../releases/download/${TAG}/GitScribeAI-${TAG}-osx-arm64.tar.gz) |"
+            echo "| macOS | Intel (x64) | [\`GitScribeAI-${TAG}-osx-x64.tar.gz\`](../../releases/download/${TAG}/GitScribeAI-${TAG}-osx-x64.tar.gz) |"
+            echo ""
+            echo "### Run"
+            echo ""
+            echo "**Windows**"
+            echo "1. Unzip the archive"
+            echo "2. Run \`GitScribeAI.exe\`"
+            echo ""
+            echo "**macOS**"
+            echo "1. \`tar -xzf GitScribeAI-${TAG}-osx-arm64.tar.gz\` (or osx-x64)"
+            echo "2. \`chmod +x GitScribeAI\`"
+            echo "3. First launch may require **System Settings → Privacy & Security → Open Anyway**"
+            echo "4. \`./GitScribeAI\`"
+            echo ""
+            echo "### Requirements"
+            echo ""
+            echo "- Windows 10/11 or macOS 12+"
+            echo "- Git installed and on \`PATH\` (used to read repository history)"
+            echo ""
+            echo "### Changes"
+            echo ""
+            PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+            if [[ -n "${PREV}" ]]; then
+              echo "Since \`${PREV}\`:"
+              echo ""
+              git log --pretty=format:"- %s (%h)" "${PREV}..${TAG}" | head -80 || true
+            else
+              echo "_Initial release (or previous tag not found)._"
+            fi
+            echo ""
+          } > release-body.md
+          cat release-body.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: GitScribeAI ${{ github.ref_name }}
+          body_path: release-body.md
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: false
+          files: artifacts/*
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

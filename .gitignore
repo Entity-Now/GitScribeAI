@@ -1,5 +1,30 @@
-bin
-obj
-publish
-.vs
-.idea
+## Build
+bin/
+obj/
+publish/
+dist/
+artifacts/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## IDE
+.idea/
+.vs/
+.vscode/
+*.swp
+*~
+
+## OS
+.DS_Store
+Thumbs.db
+
+## NuGet
+*.nupkg
+**/packages/*
+!**/packages/build/
+
+## Logs / local
+*.log
+appsettings.Development.json
