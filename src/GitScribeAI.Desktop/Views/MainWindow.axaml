@@ -1,0 +1,264 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitScribeAI.Desktop.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1180" d:DesignHeight="820"
+        x:Class="GitScribeAI.Desktop.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/gitscribeai-logo.ico"
+        Title="GitScribeAI — AI Release Notes Generator"
+        Width="1180"
+        Height="820"
+        MinWidth="960"
+        MinHeight="680">
+
+    <Design.DataContext>
+        <vm:MainViewModel />
+    </Design.DataContext>
+
+    <DockPanel Margin="16">
+        <!-- 顶部 -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12" ColumnSpacing="12">
+            <Image Source="/Assets/gitscribeai-logo.png"
+                   Width="44" Height="44"
+                   VerticalAlignment="Center"
+                   Stretch="Uniform" />
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="GitScribeAI" FontSize="22" FontWeight="SemiBold" />
+                <TextBlock Text="可视化选择 Commit 范围 · 指定当前生成版本 · 双层 AI 输出 Release Notes"
+                           Opacity="0.7" FontSize="13" />
+            </StackPanel>
+            <Button Grid.Column="2" Content="⚙ 用户设置"
+                    Command="{Binding OpenSettingsCommand}"
+                    VerticalAlignment="Center"
+                    Padding="14,8" />
+        </Grid>
+
+        <!-- 底部状态 -->
+        <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="10,8"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                CornerRadius="6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ProgressBar Width="160" Height="8" Minimum="0" Maximum="100"
+                                 Value="{Binding ProgressPercent}"
+                                 IsVisible="{Binding IsBusy}" />
+                    <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0:F0}%}"
+                               IsVisible="{Binding IsBusy}" VerticalAlignment="Center" Width="36" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid ColumnDefinitions="480,*" ColumnSpacing="16">
+            <!-- 左栏 -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="12">
+
+                    <!-- 仓库 -->
+                    <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="1. 仓库" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="仓库路径" Opacity="0.75" FontSize="12" />
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                <TextBox Text="{Binding RepositoryPath}" PlaceholderText="/path/to/repo"
+                                         IsEnabled="{Binding CanInteract}" />
+                                <Button Grid.Column="1" Content="浏览…"
+                                        Command="{Binding BrowseFolderCommand}" />
+                                <Button Grid.Column="2" Content="刷新"
+                                        Command="{Binding RefreshRepoCommand}"
+                                        ToolTip.Tip="重新加载 Commit 列表与历史版本标签" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <StackPanel>
+                                    <TextBlock Text="最多分析 Commit 数" Opacity="0.75" FontSize="12" />
+                                    <NumericUpDown Value="{Binding MaxCommits}" Minimum="1" Maximum="500"
+                                                   FormatString="0" IsEnabled="{Binding CanInteract}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                                    <CheckBox Content="排除 Merge Commit" IsChecked="{Binding ExcludeMerges}"
+                                              IsEnabled="{Binding CanInteract}" Margin="0,0,0,6" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 当前生成版本 -->
+                    <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="2. 当前要生成的版本" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="此版本号将作为 Release Notes 标题（# version），表示你正在编写的目标版本。"
+                                       Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <RadioButton Content="自定义版本号"
+                                             GroupName="VersionMode"
+                                             IsChecked="{Binding UseCustomVersion}"
+                                             IsEnabled="{Binding CanInteract}" />
+                                <RadioButton Content="从历史 Tag 选择"
+                                             GroupName="VersionMode"
+                                             IsChecked="{Binding IsHistoryTagMode}"
+                                             IsEnabled="{Binding CanInteract}" />
+                            </StackPanel>
+
+                            <StackPanel IsVisible="{Binding UseCustomVersion}" Spacing="4">
+                                <TextBlock Text="自定义版本号" Opacity="0.75" FontSize="12" />
+                                <TextBox Text="{Binding CustomVersionLabel}"
+                                         PlaceholderText="例如 v1.2.0 / 2.0.0-beta"
+                                         IsEnabled="{Binding CanInteract}" />
+                            </StackPanel>
+
+                            <StackPanel IsVisible="{Binding IsHistoryTagMode}" Spacing="4">
+                                <TextBlock Text="历史版本标签 (git tags)" Opacity="0.75" FontSize="12" />
+                                <ComboBox ItemsSource="{Binding HistoryTags}"
+                                          SelectedItem="{Binding SelectedHistoryTag}"
+                                          IsEnabled="{Binding CanInteract}"
+                                          HorizontalAlignment="Stretch"
+                                          PlaceholderText="选择历史标签…">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TagListItemViewModel">
+                                            <StackPanel Spacing="1" Margin="0,2">
+                                                <TextBlock Text="{Binding DisplayPrimary}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding DisplaySecondary}"
+                                                           Opacity="0.7" FontSize="11"
+                                                           FontFamily="Menlo,Consolas,monospace" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBlock Text="提示：选择历史 Tag 通常用于「回写」该版本说明；新版本请用自定义版本号。"
+                                           Opacity="0.55" FontSize="11" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Border Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                                    Padding="8,6" CornerRadius="4">
+                                <TextBlock FontSize="12">
+                                    <Run Text="将生成版本： " />
+                                    <Run Text="{Binding EffectiveVersionLabel}" FontWeight="Bold" />
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Since / Until -->
+                    <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="3. 提交范围 (Since → Until)" FontWeight="SemiBold" FontSize="14" />
+                            <TextBlock Text="列表默认「新 → 旧」。请选较旧提交为 Since（起点，不含），较新提交为 Until（终点，含）。若选反会自动纠正。等价 git 范围：Since..Until。"
+                                       Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+
+                            <TextBlock Text="起点 Since（较旧 · 不含该提交）" Opacity="0.75" FontSize="12" />
+                            <ComboBox ItemsSource="{Binding CommitChoices}"
+                                      SelectedItem="{Binding SelectedSinceCommit}"
+                                      IsEnabled="{Binding CanInteract}"
+                                      HorizontalAlignment="Stretch"
+                                      MaxDropDownHeight="360">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CommitListItemViewModel">
+                                        <StackPanel Spacing="1" Margin="0,3">
+                                            <TextBlock Text="{Binding DisplayPrimary}" TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding DisplaySecondary}"
+                                                       Opacity="0.65" FontSize="11"
+                                                       FontFamily="Menlo,Consolas,monospace"
+                                                       IsVisible="{Binding !IsNone}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+
+                            <TextBlock Text="终点 Until（较新 · 含路径上的提交，不限制=HEAD）" Opacity="0.75" FontSize="12" Margin="0,4,0,0" />
+                            <ComboBox ItemsSource="{Binding CommitChoices}"
+                                      SelectedItem="{Binding SelectedUntilCommit}"
+                                      IsEnabled="{Binding CanInteract}"
+                                      HorizontalAlignment="Stretch"
+                                      MaxDropDownHeight="360">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CommitListItemViewModel">
+                                        <StackPanel Spacing="1" Margin="0,3">
+                                            <TextBlock Text="{Binding DisplayPrimary}" TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding DisplaySecondary}"
+                                                       Opacity="0.65" FontSize="11"
+                                                       FontFamily="Menlo,Consolas,monospace"
+                                                       IsVisible="{Binding !IsNone}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 操作 -->
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="生成 Release Notes"
+                                Classes="accent"
+                                Command="{Binding GenerateCommand}"
+                                Padding="16,8" FontWeight="SemiBold" />
+                        <Button Content="取消" Command="{Binding CancelCommand}" Padding="16,8" />
+                        <Button Content="复制结果" Command="{Binding CopyResultCommand}" Padding="16,8" />
+                    </StackPanel>
+
+                    <!-- 项目上下文 -->
+                    <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="项目上下文（生成时扫描）" FontWeight="SemiBold" FontSize="14" />
+                            <TextBox Text="{Binding ProjectContextText}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     IsReadOnly="True"
+                                     MinHeight="72"
+                                     MaxHeight="140"
+                                     FontSize="12"
+                                     PlaceholderText="生成后显示：项目名 / 功能 / 技术栈 / 场景…" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 阶段一摘要 -->
+                    <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                            MinHeight="140">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="阶段一 · 逐条摘要"
+                                       FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+                            <ListBox ItemsSource="{Binding CommitItems}" MinHeight="100">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CommitSummaryItemViewModel">
+                                        <Grid ColumnDefinitions="64,72,*" ColumnSpacing="8" Margin="0,2">
+                                            <TextBlock Text="{Binding ShortHash}"
+                                                       FontFamily="Menlo,Consolas,monospace" Opacity="0.8" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Category}" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Summary}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 右栏结果 -->
+            <Border Grid.Column="1" Padding="12" CornerRadius="8" BorderThickness="1"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="阶段二 · Release Notes (Markdown)"
+                               FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+                    <TextBox Text="{Binding ReleaseNotesMarkdown}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             FontFamily="Menlo,Consolas,monospace"
+                             FontSize="13"
+                             PlaceholderText="生成结果将显示在这里…"
+                             IsReadOnly="True"
+                             VerticalContentAlignment="Top" />
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

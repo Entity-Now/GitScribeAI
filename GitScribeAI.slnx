@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GitScribeAI.Core/GitScribeAI.Core.csproj" />
+    <Project Path="src/GitScribeAI.Desktop/GitScribeAI.Desktop.csproj" />
+    <Project Path="src/GitScribeAI.Infrastructure/GitScribeAI.Infrastructure.csproj" />
+  </Folder>
+</Solution>

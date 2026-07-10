@@ -1,0 +1,258 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitScribeAI.Desktop.ViewModels"
+        xmlns:models="using:GitScribeAI.Core.Models"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="700"
+        x:Class="GitScribeAI.Desktop.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Icon="/Assets/gitscribeai-logo.ico"
+        Title="GitScribeAI — 用户设置"
+        Width="920"
+        Height="720"
+        MinWidth="760"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner">
+
+    <Design.DataContext>
+        <vm:SettingsViewModel />
+    </Design.DataContext>
+
+    <DockPanel Margin="16">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+            <StackPanel Spacing="2">
+                <TextBlock Text="用户设置" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Opacity="0.7" FontSize="12" TextWrapping="Wrap">
+                    <Run Text="配置写入 " />
+                    <Run Text="{Binding ConfigFilePath}" FontFamily="Menlo,Consolas,monospace" />
+                    <Run Text="（JSON · appsettings.json）" />
+                </TextBlock>
+            </StackPanel>
+        </Grid>
+
+        <Border DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center"
+                           Opacity="0.85" TextWrapping="Wrap" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="重新加载" Command="{Binding ReloadCommand}" Padding="12,6" />
+                    <Button Content="保存" Classes="accent" Command="{Binding SaveCommand}"
+                            Padding="16,6" FontWeight="SemiBold" />
+                    <Button Content="关闭" Command="{Binding CloseCommand}" Padding="12,6" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TabControl SelectedIndex="{Binding SelectedTabIndex}">
+            <!-- AI -->
+            <TabItem Header="AI 接入">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,12,4,4">
+                    <StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left">
+                        <TextBlock Text="OpenAI 兼容接口（DeepSeek / Azure / Ollama 等只要路径兼容即可）"
+                                   Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+
+                        <TextBlock Text="API Base URL" Opacity="0.75" FontSize="12" />
+                        <TextBox Text="{Binding ApiBaseUrl}" PlaceholderText="https://api.openai.com/v1" />
+
+                        <TextBlock Text="API Key（保存时加密写入 appsettings.json）" Opacity="0.75" FontSize="12" />
+                        <TextBox Text="{Binding ApiKey}" PasswordChar="•" PlaceholderText="sk-..." />
+
+                        <TextBlock Text="模型 Model" Opacity="0.75" FontSize="12" />
+                        <TextBox Text="{Binding Model}" PlaceholderText="gpt-4o-mini / deepseek-chat" />
+
+                        <TextBlock Text="输出语言 / Output Language" Opacity="0.75" FontSize="12" />
+                        <ComboBox ItemsSource="{Binding LanguageOptions}"
+                                  SelectedItem="{Binding SelectedLanguage}"
+                                  HorizontalAlignment="Stretch"
+                                  IsEnabled="{Binding CanEdit}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LanguageOption">
+                                    <TextBlock Text="{Binding DisplayName}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="影响摘要与 Release Notes 的叙述语言；代码标识符（如 SetPoint）始终保留英文原文，不会被翻译。"
+                                   Opacity="0.55" FontSize="11" TextWrapping="Wrap" />
+
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                            <StackPanel>
+                                <TextBlock Text="并发数" Opacity="0.75" FontSize="12" />
+                                <NumericUpDown Value="{Binding MaxConcurrency}" Minimum="1" Maximum="8" FormatString="0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Diff 最大字符" Opacity="0.75" FontSize="12" />
+                                <NumericUpDown Value="{Binding MaxDiffChars}" Minimum="1000" Maximum="200000"
+                                               Increment="1000" FormatString="0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="默认 Max Commits" Opacity="0.75" FontSize="12" />
+                                <NumericUpDown Value="{Binding DefaultMaxCommits}" Minimum="1" Maximum="500" FormatString="0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <StackPanel>
+                                <TextBlock Text="请求超时（秒）" Opacity="0.75" FontSize="12" />
+                                <NumericUpDown Value="{Binding RequestTimeoutSeconds}" Minimum="15" Maximum="600" FormatString="0"
+                                               IsEnabled="{Binding CanEdit}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Temperature" Opacity="0.75" FontSize="12" />
+                                <NumericUpDown Value="{Binding Temperature}" Minimum="0" Maximum="2"
+                                               Increment="0.1" FormatString="0.0"
+                                               IsEnabled="{Binding CanEdit}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- AI 连通性测试 -->
+                        <Border Margin="0,12,0,0" Padding="12" CornerRadius="8" BorderThickness="1"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="连通性测试" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="使用上方当前填写的 URL / Key / Model 发送一条探测消息（ping→pong），无需先保存。用于确认 AI 是否可达。"
+                                           Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="测试 AI 连接"
+                                            Classes="accent"
+                                            Command="{Binding TestAiCommand}"
+                                            Padding="14,8"
+                                            FontWeight="SemiBold" />
+                                    <TextBlock Text="测试中…" IsVisible="{Binding IsTesting}"
+                                               VerticalAlignment="Center" Opacity="0.8" />
+                                </StackPanel>
+                                <TextBox Text="{Binding TestResultText}"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         IsReadOnly="True"
+                                         MinHeight="100"
+                                         FontFamily="Menlo,Consolas,monospace"
+                                         FontSize="12"
+                                         PlaceholderText="点击「测试 AI 连接」后，这里会显示请求 URL、HTTP 状态、模型回复或错误详情…" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- 小模型优化 -->
+            <TabItem Header="分析策略">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,12,4,4">
+                    <StackPanel Spacing="12" MaxWidth="720" HorizontalAlignment="Left">
+                        <TextBlock Text="针对本地小模型（如 2B）与超长 Diff 的策略。保存后下次生成生效。"
+                                   Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+
+                        <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="大 Diff 分片分析" FontWeight="SemiBold" />
+                                <TextBlock Text="当单条 commit 的 diff 超过分片大小时：按文件切成多片 → 逐片 AI 摘要 → 再汇总成一条 commit 说明，降低上下文爆限风险。"
+                                           Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                                <CheckBox Content="启用 Diff 分片（推荐小模型开启）"
+                                          IsChecked="{Binding EnableDiffChunking}"
+                                          IsEnabled="{Binding CanEdit}" />
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel>
+                                        <TextBlock Text="单片最大字符数" Opacity="0.75" FontSize="12" />
+                                        <NumericUpDown Value="{Binding DiffChunkSizeChars}"
+                                                       Minimum="800" Maximum="20000" Increment="200"
+                                                       FormatString="0" IsEnabled="{Binding CanEdit}" />
+                                        <TextBlock Text="2B 模型建议 2500–4000" Opacity="0.55" FontSize="11" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="单 commit 最多分片数" Opacity="0.75" FontSize="12" />
+                                        <NumericUpDown Value="{Binding MaxDiffChunksPerCommit}"
+                                                       Minimum="1" Maximum="20" FormatString="0"
+                                                       IsEnabled="{Binding CanEdit}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Padding="12" CornerRadius="8" BorderThickness="1"
+                                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="项目上下文扫描" FontWeight="SemiBold" />
+                                <TextBlock Text="生成前扫描：多级目录树（区分前后端）、尽量多的 README/清单/配置、以及「上一次基线 vs 这一次改动」。结果注入后续 commit 分析与 Release Notes。"
+                                           Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                                <CheckBox Content="启用项目上下文扫描（推荐）"
+                                          IsChecked="{Binding EnableProjectContextScan}"
+                                          IsEnabled="{Binding CanEdit}" />
+                                <StackPanel>
+                                    <TextBlock Text="收集材料最大字符数" Opacity="0.75" FontSize="12" />
+                                    <NumericUpDown Value="{Binding ProjectEvidenceMaxChars}"
+                                                   Minimum="2000" Maximum="50000" Increment="1000"
+                                                   FormatString="0" IsEnabled="{Binding CanEdit}" />
+                                    <TextBlock Text="含目录树+文档；小模型可 8000–12000，上下文更大可提到 20000+"
+                                               Opacity="0.55" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Opacity="0.65" FontSize="12" TextWrapping="Wrap"
+                                   Text="提示：小模型可把「并发数」设为 1，并略增大请求超时。分片会增加 API 调用次数。" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Prompts -->
+            <TabItem Header="Prompt 模板">
+                <Grid ColumnDefinitions="*,280" ColumnSpacing="12" Margin="0,8,0,0">
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="10">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="恢复系统默认 Prompt" Command="{Binding ResetPromptsCommand}" />
+                                <TextBlock Text="修改后需点击「保存」才会写入 appsettings.json"
+                                           Opacity="0.65" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <TextBlock Text="阶段一 · System" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Stage1System}" AcceptsReturn="True" TextWrapping="Wrap"
+                                     Height="110" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+
+                            <TextBlock Text="阶段一 · User 模板（可插入占位符）" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Stage1UserTemplate}" AcceptsReturn="True" TextWrapping="Wrap"
+                                     Height="140" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+
+                            <TextBlock Text="阶段二 · System（可用 {version}）" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Stage2System}" AcceptsReturn="True" TextWrapping="Wrap"
+                                     Height="140" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+
+                            <TextBlock Text="阶段二 · User 模板" FontWeight="SemiBold" />
+                            <TextBox Text="{Binding Stage2UserTemplate}" AcceptsReturn="True" TextWrapping="Wrap"
+                                     Height="140" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 占位符说明 -->
+                    <Border Grid.Column="1" Padding="10" CornerRadius="8" BorderThickness="1"
+                            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+                                <TextBlock Text="可用模板占位符" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="在模板中按字面量插入，运行时动态替换。"
+                                           Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding Placeholders}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:PromptPlaceholderInfo">
+                                        <StackPanel Margin="0,4" Spacing="1">
+                                            <TextBlock Text="{Binding Token}"
+                                                       FontFamily="Menlo,Consolas,monospace"
+                                                       FontWeight="SemiBold" Foreground="#7FDBFF" />
+                                            <TextBlock Text="{Binding Description}" FontSize="11" TextWrapping="Wrap" />
+                                            <TextBlock FontSize="10" Opacity="0.55">
+                                                <Run Text="作用域: " />
+                                                <Run Text="{Binding Scope}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>
